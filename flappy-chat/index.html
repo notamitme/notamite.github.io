@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flappy Chat</title>
+<style>
+  :root{
+    --bg:#0d1117;
+    --panel:#161b22;
+    --panel-2:#1c2330;
+    --line:#2a3444;
+    --text:#e6edf3;
+    --muted:#8b98a9;
+    --accent:#4ade80;
+    --accent-2:#38bdf8;
+    --danger:#f87171;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;background:radial-gradient(1200px 600px at 20% 0%, #16202e 0%, var(--bg) 60%);
+    color:var(--text);
+    font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;
+    overflow:hidden;
+  }
+  .wrap{
+    display:grid;grid-template-columns:1fr 380px;gap:16px;
+    height:100vh;padding:16px;
+  }
+  /* ---------------- game ---------------- */
+  .stage{
+    position:relative;border-radius:18px;overflow:hidden;
+    background:linear-gradient(#7dd3fc,#38bdf8 55%,#0ea5e9);
+    border:1px solid var(--line);
+    display:flex;align-items:center;justify-content:center;
+    min-height:0;
+  }
+  canvas{display:block;width:100%;height:100%;touch-action:none}
+  .hud{
+    position:absolute;inset:0;pointer-events:none;
+    display:flex;flex-direction:column;justify-content:space-between;padding:14px;
+  }
+  .score{
+    align-self:flex-start;
+    font:800 34px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
+    color:#fff;text-shadow:0 2px 0 rgba(0,0,0,.25);
+  }
+  .best{font:600 12px/1 ui-sans-serif;color:#e0f2fe;margin-top:6px;letter-spacing:.08em}
+  .hint{
+    align-self:center;margin-bottom:8px;
+    background:rgba(13,17,23,.72);color:#e6edf3;
+    padding:8px 14px;border-radius:999px;font-size:13px;
+    backdrop-filter:blur(6px);
+  }
+  .over{
+    position:absolute;inset:0;display:none;place-items:center;
+    background:rgba(13,17,23,.55);backdrop-filter:blur(3px);
+  }
+  .over.show{display:grid}
+  .card{
+    background:var(--panel);border:1px solid var(--line);border-radius:16px;
+    padding:22px 26px;text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.45);
+    min-width:240px;
+  }
+  .card h2{margin:0 0 6px;font-size:20px}
+  .card p{margin:0 0 16px;color:var(--muted);font-size:13px}
+  .btn{
+    appearance:none;border:1px solid var(--line);background:var(--panel-2);color:var(--text);
+    padding:10px 14px;border-radius:10px;font-size:14px;font-weight:600;cursor:pointer;
+    transition:.15s;
+  }
+  .btn:hover{border-color:#3d4b60;transform:translateY(-1px)}
+  .btn:active{transform:none}
+  .btn.primary{background:var(--accent);color:#052e16;border-color:transparent}
+  .btn.primary:hover{filter:brightness(1.06)}
+  .btn.ghost{background:transparent}
+  .btn.danger{background:transparent;border-color:#5b2b2b;color:var(--danger)}
+  .btn.danger:hover{background:#2a1414}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+
+  /* ---------------- chat panel ---------------- */
+  .chat{
+    background:var(--panel);border:1px solid var(--line);border-radius:18px;
+    display:flex;flex-direction:column;min-height:0;overflow:hidden;
+  }
+  .chat-head{
+    padding:14px 16px;border-bottom:1px solid var(--line);
+    display:flex;align-items:center;gap:10px;
+  }
+  .chat-head .t{font-weight:700;font-size:15px}
+  .chat-head .s{font-size:12px;color:var(--muted)}
+  .spacer{flex:1}
+  /* chat panel: hidden (secret) until opened */
+  .chat{display:none}
+  .chat.open{display:flex}
+  .wrap:has(.chat.open){grid-template-columns:1fr 380px}
+  @media (max-width:900px){ .wrap:has(.chat.open){grid-template-columns:1fr} }
+  .secrethint{
+    position:absolute;bottom:10px;right:12px;font-size:10px;letter-spacing:.14em;
+    text-transform:uppercase;color:rgba(255,255,255,.45);pointer-events:none;user-select:none;
+  }
+  #lockedBody{display:flex;flex-direction:column;flex:1;min-height:0}
+  #paneHome{display:flex}
+  #roomView{display:none;flex-direction:column;flex:1;min-height:0}
+  #roomView.show{display:flex}
+
+  .nick{
+    padding:10px 14px;border-bottom:1px solid var(--line);
+    display:flex;gap:8px;align-items:center;
+  }
+  .nick input{flex:1}
+  input{
+    width:100%;background:#0f1621;border:1px solid var(--line);color:var(--text);
+    border-radius:10px;padding:10px 12px;font-size:14px;outline:none;
+    font-family:inherit;
+  }
+  input:focus{border-color:var(--accent-2)}
+  input.code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:.16em;
+    text-transform:uppercase;
+  }
+
+  .body{flex:1;overflow:auto;min-height:0}
+  .pane{padding:14px 16px;display:none;flex-direction:column;gap:12px}
+  .pane.show{display:flex}
+  .label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);font-weight:700}
+  .row{display:flex;gap:8px}
+  .row > *{flex:1}
+
+  .roomlist{display:flex;flex-direction:column;gap:8px}
+  .roomitem{
+    border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;
+    background:var(--panel-2);transition:.15s;
+  }
+  .roomitem:hover{border-color:var(--accent-2)}
+  .roomitem .nm{font-weight:600;font-size:14px;display:flex;align-items:center;gap:8px}
+  .roomitem .cd{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;
+    color:var(--accent);letter-spacing:.12em;
+  }
+  .roomitem .meta{font-size:11px;color:var(--muted);margin-top:4px;display:flex;gap:10px}
+  .pill{background:#0f1621;border:1px solid var(--line);border-radius:999px;padding:2px 8px;font-size:10px}
+
+  .empty{
+    color:var(--muted);font-size:13px;text-align:center;padding:22px 10px;
+    border:1px dashed var(--line);border-radius:12px;
+  }
+
+  /* room view */
+  .roomview{display:none;flex-direction:column;flex:1;min-height:0}
+  .roomview.show{display:flex}
+  .roombar{
+    padding:10px 14px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;
+  }
+  .roombar .code{
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;
+    color:var(--accent);letter-spacing:.12em;
+  }
+  .msgs{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:8px;min-height:0}
+  .msg{max-width:88%;padding:8px 12px;border-radius:12px;background:var(--panel-2);font-size:14px;line-height:1.4;word-wrap:break-word}
+  .msg .who{font-size:11px;color:var(--accent-2);font-weight:700;margin-bottom:3px}
+  .msg .when{font-size:10px;color:var(--muted);margin-top:4px}
+  .msg.mine{align-self:flex-end;background:#123024;border:1px solid #1f5138}
+  .msg.mine .who{color:var(--accent)}
+  .msg.sys{align-self:center;background:transparent;color:var(--muted);font-size:12px;font-style:italic;text-align:center;max-width:100%}
+  .composer{padding:10px;border-top:1px solid var(--line);display:flex;gap:8px}
+  .composer input{flex:1}
+
+  .toast{
+    position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);
+    background:#0f1621;border:1px solid var(--line);color:var(--text);
+    padding:10px 16px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;
+    transition:.2s;z-index:50;
+  }
+  .toast.show{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:900px){
+    .chat.open{position:fixed;inset:0;z-index:40;border-radius:0;height:100%}
+    body{overflow:auto}
+    .wrap{grid-template-columns:1fr;height:auto;min-height:100vh}
+    .stage{height:56vh}
+    .chat{height:78vh}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <!-- ============ GAME ============ -->
+  <section class="stage">
+    <canvas id="cv"></canvas>
+    <div class="hud">
+      <div>
+        <div class="score" id="score">0</div>
+        <div class="best" id="best">BEST 0</div>
+      </div>
+      <div class="hint" id="hint">Tap / click / Space to flap</div>
+    </div>
+    <div class="secrethint">tap corner &times;3</div>
+    <div class="over" id="over">
+      <div class="card">
+        <h2 id="overTitle">Game over</h2>
+        <p id="overSub">Score 0 &middot; Best 0</p>
+        <button class="btn primary" id="again">Play again</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ CHAT ============ -->
+  <aside class="chat">
+    <div class="chat-head">
+      <div>
+        <div class="t">Chat rooms</div>
+        <div class="s" id="status">Connecting…</div>
+      </div>
+      <div class="spacer"></div>
+      <button class="btn ghost" id="homeBtn" title="Back to rooms" style="display:none">Rooms</button>
+      <button class="btn ghost" id="closeChatBtn" title="Close chat" style="padding:8px 10px">&times;</button>
+    </div>
+
+    <div class="locked" id="lockedBody">
+    <div class="nick">
+      <input id="nick" maxlength="24" placeholder="Your name">
+    </div>
+
+    <div class="body">
+      <!-- ---- home: create / join / my rooms ---- -->
+      <div class="pane show" id="paneHome">
+        <div class="label">Create a room</div>
+        <div class="row">
+          <input id="newName" maxlength="40" placeholder="Room name (e.g. Squad)">
+        </div>
+        <button class="btn primary" id="createBtn">Create new chat room</button>
+
+        <div class="label" style="margin-top:6px">Join with a code</div>
+        <div class="row">
+          <input id="joinCode" class="code" maxlength="8" placeholder="K7@QX4M" autocomplete="off" spellcheck="false">
+          <button class="btn" id="joinBtn" style="flex:0 0 84px">Join</button>
+        </div>
+
+        <div class="label" style="margin-top:6px">Your rooms</div>
+        <div class="roomlist" id="myRooms"></div>
+      </div>
+
+      <!-- ---- inside a room ---- -->
+      <div class="roomview" id="roomView">
+        <div class="roombar">
+          <div style="min-width:0">
+            <div class="nm" id="roomName" style="font-weight:700;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></div>
+            <div class="code" id="roomCode"></div>
+          </div>
+          <div class="spacer"></div>
+          <button class="btn ghost" id="copyBtn" title="Copy code" style="padding:8px 10px">Copy</button>
+          <button class="btn danger" id="delBtn" title="Delete room" style="padding:8px 10px;display:none">Delete</button>
+        </div>
+        <div class="msgs" id="msgs"></div>
+        <div class="composer">
+          <input id="msgInput" maxlength="1000" placeholder="Message…" autocomplete="off">
+          <button class="btn primary" id="sendBtn" style="flex:0 0 72px">Send</button>
+        </div>
+      </div>
+    </div>
+    </div>
+  </aside>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* =========================================================
+   1. FLAPPY GAME
+   ========================================================= */
+const cv = document.getElementById('cv');
+const ctx = cv.getContext('2d');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const overEl = document.getElementById('over');
+const overTitle = document.getElementById('overTitle');
+const overSub = document.getElementById('overSub');
+const hintEl = document.getElementById('hint');
+
+let W = 0, H = 0, DPR = 1;
+function resize() {
+  const r = cv.parentElement.getBoundingClientRect();
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = Math.max(240, r.width);
+  H = Math.max(240, r.height);
+  cv.width = Math.floor(W * DPR);
+  cv.height = Math.floor(H * DPR);
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (game.state === 'ready') resetBird();
+}
+window.addEventListener('resize', resize);
+
+const G = {
+  gravity: 1500,        // px/s^2
+  flap: -430,           // px/s
+  pipeW: 62,
+  gap: 150,
+  spacing: 210,         // horizontal distance between pipes
+  speed: 165            // px/s
+};
+
+const game = {
+  state: 'ready',       // ready | playing | over
+  t: 0,
+  score: 0,
+  best: Number(localStorage.getItem('flappyChatBest') || 0),
+  bird: { x: 0, y: 0, vy: 0, r: 14, rot: 0 },
+  pipes: [],
+  ground: 0,
+  spawnX: 0
+};
+
+function resetBird() {
+  game.bird.x = Math.max(70, W * 0.28);
+  game.bird.y = H * 0.45;
+  game.bird.vy = 0;
+  game.bird.rot = 0;
+  game.ground = H - 46;
+  game.spawnX = 0;
+}
+
+function resetGame() {
+  resetBird();
+  game.pipes = [];
+  game.score = 0;
+  game.t = 0;
+  scoreEl.textContent = '0';
+  for (let i = 0; i < 3; i++) spawnPipe(W + 120 + i * G.spacing);
+  game.state = 'ready';
+  overEl.classList.remove('show');
+  hintEl.style.display = '';
+}
+
+function spawnPipe(x) {
+  const g = G.gap;
+  const minTop = 60;
+  const maxTop = Math.max(minTop + 10, game.ground - g - 90);
+  const top = minTop + Math.random() * (maxTop - minTop);
+  game.pipes.push({ x, top, gap: g, w: G.pipeW, passed: false });
+}
+
+function flap() {
+  if (game.state === 'over') return;
+  if (game.state === 'ready') {
+    game.state = 'playing';
+    hintEl.style.display = 'none';
+  }
+  game.bird.vy = G.flap;
+}
+
+function gameOver() {
+  game.state = 'over';
+  overTitle.textContent = 'Game over';
+  overSub.innerHTML = 'Score <b>' + game.score + '</b> &middot; Best <b>' + game.best + '</b>';
+  overEl.classList.add('show');
+}
+
+function stepGame(dt) {
+  const b = game.bird;
+
+  if (game.state !== 'ready') {
+    b.vy += G.gravity * dt;
+    b.y += b.vy * dt;
+  } else {
+    // gentle bob while waiting
+    game.t += dt;
+    b.y = H * 0.45 + Math.sin(game.t * 3) * 8;
+    b.rot = 0;
+  }
+
+  if (game.state === 'playing') {
+    for (const p of game.pipes) p.x -= G.speed * dt;
+
+    // recycle / spawn
+    const last = game.pipes[game.pipes.length - 1];
+    if (last && last.x < W - G.spacing) spawnPipe(W + 40);
+    game.pipes = game.pipes.filter(p => p.x + p.w > -20);
+
+    // score
+    for (const p of game.pipes) {
+      if (!p.passed && p.x + p.w < b.x - b.r) {
+        p.passed = true;
+        game.score++;
+        scoreEl.textContent = game.score;
+        if (game.score > game.best) {
+          game.best = game.score;
+          localStorage.setItem('flappyChatBest', String(game.best));
+        }
+      }
+    }
+
+    // collisions
+    if (b.y + b.r > game.ground) { b.y = game.ground - b.r; gameOver(); }
+    if (b.y - b.r < 0) { b.y = b.r; b.vy = 0; }
+    for (const p of game.pipes) {
+      const withinX = b.x + b.r > p.x && b.x - b.r < p.x + p.w;
+      if (!withinX) continue;
+      const hitTop = b.y - b.r < p.top;
+      const hitBottom = b.y + b.r > p.top + p.gap;
+      if (hitTop || hitBottom) { gameOver(); break; }
+    }
+  }
+
+  // rotation
+  const target = Math.max(-0.5, Math.min(1.2, b.vy / 620));
+  b.rot += (target - b.rot) * Math.min(1, dt * 10);
+
+  bestEl.textContent = 'BEST ' + game.best;
+}
+
+/* ---- drawing ---- */
+let cloudT = 0;
+const clouds = Array.from({ length: 6 }, (_, i) => ({
+  x: Math.random(), y: 0.08 + Math.random() * 0.32, s: 0.5 + Math.random() * 0.8
+}));
+
+function draw() {
+  // sky
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, '#7dd3fc');
+  sky.addColorStop(0.55, '#38bdf8');
+  sky.addColorStop(1, '#0ea5e9');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, W, H);
+
+  // sun
+  ctx.fillStyle = 'rgba(255,255,255,.35)';
+  ctx.beginPath();
+  ctx.arc(W - 70, 70, 42, 0, Math.PI * 2);
+  ctx.fill();
+
+  // clouds
+  cloudT += 0.008;
+  ctx.fillStyle = 'rgba(255,255,255,.55)';
+  for (const c of clouds) {
+    const x = ((c.x + cloudT * c.s * 0.05) % 1.2 - 0.1) * W;
+    const y = c.y * H;
+    const r = 22 * c.s;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(x + r * 0.9, y + 4, r * 0.8, 0, Math.PI * 2);
+    ctx.arc(x - r * 0.9, y + 6, r * 0.7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // pipes
+  for (const p of game.pipes) {
+    drawPipe(p.x, 0, p.w, p.top, true);
+    drawPipe(p.x, p.top + p.gap, p.w, game.ground - (p.top + p.gap), false);
+  }
+
+  // ground
+  ctx.fillStyle = '#7bc043';
+  ctx.fillRect(0, game.ground, W, H - game.ground);
+  ctx.fillStyle = '#5aa02f';
+  ctx.fillRect(0, game.ground, W, 8);
+  ctx.fillStyle = 'rgba(0,0,0,.07)';
+  for (let x = (game.state === 'playing' ? -(game.t * G.speed) % 40 : 0); x < W; x += 40) {
+    ctx.fillRect(x, game.ground + 12, 20, 6);
+  }
+
+  // bird
+  const b = game.bird;
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(b.rot);
+  // body
+  ctx.fillStyle = '#fde047';
+  ctx.beginPath();
+  ctx.ellipse(0, 0, b.r + 3, b.r, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,.18)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  // wing
+  const wing = Math.sin(game.t * 14) * 4;
+  ctx.fillStyle = '#facc15';
+  ctx.beginPath();
+  ctx.ellipse(-4, 3 + wing * 0.3, 9, 6, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  // eye
+  ctx.fillStyle = '#fff';
+  ctx.beginPath();
+  ctx.arc(6, -5, 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#111';
+  ctx.beginPath();
+  ctx.arc(8, -5, 2.4, 0, Math.PI * 2);
+  ctx.fill();
+  // beak
+  ctx.fillStyle = '#fb923c';
+  ctx.beginPath();
+  ctx.moveTo(15, 0);
+  ctx.lineTo(26, 3);
+  ctx.lineTo(15, 7);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawPipe(x, y, w, h, isTop) {
+  if (h <= 0) return;
+  const g = ctx.createLinearGradient(x, 0, x + w, 0);
+  g.addColorStop(0, '#4ade80');
+  g.addColorStop(0.35, '#22c55e');
+  g.addColorStop(1, '#15803d');
+  ctx.fillStyle = g;
+  ctx.fillRect(x, y, w, h);
+  ctx.strokeStyle = 'rgba(0,0,0,.22)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(x + 1, y + 1, w - 2, h - 2);
+  // cap
+  const capH = 22, capOver = 6;
+  const cy = isTop ? y + h - capH : y;
+  ctx.fillStyle = g;
+  ctx.fillRect(x - capOver, cy, w + capOver * 2, capH);
+  ctx.strokeRect(x - capOver + 1, cy + 1, w + capOver * 2 - 2, capH - 2);
+}
+
+let lastT = performance.now();
+function loop(now) {
+  const dt = Math.min(0.033, (now - lastT) / 1000);
+  lastT = now;
+  stepGame(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+/* ---- input ---- */
+function press(ev) {
+  if (ev) ev.preventDefault();
+  // don't flap when the tap was on a chat control
+  if (ev && ev.target && ev.target.closest && ev.target.closest('.chat')) return;
+  if (game.state === 'over') { resetGame(); return; }
+  flap();
+}
+cv.addEventListener('pointerdown', press);
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' || e.code === 'ArrowUp') {
+    if (document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    press(e);
+  }
+});
+document.getElementById('again').addEventListener('click', e => { e.stopPropagation(); resetGame(); });
+
+resize();
+resetGame();
+requestAnimationFrame(loop);
+
+/* =========================================================
+   2. CHAT ROOMS
+   ========================================================= */
+const $ = id => document.getElementById(id);
+const statusEl = $('status');
+const nickEl = $('nick');
+const newNameEl = $('newName');
+const joinCodeEl = $('joinCode');
+const myRoomsEl = $('myRooms');
+const msgsEl = $('msgs');
+const msgInput = $('msgInput');
+const roomView = $('roomView');
+const paneHome = $('paneHome');
+const homeBtn = $('homeBtn');
+const delBtn = $('delBtn');
+const roomNameEl = $('roomName');
+const roomCodeEl = $('roomCode');
+
+/* ===== 1b. SECRET CHAT =====================================
+   The chat panel is hidden. Open it secretly any of these ways:
+     - press  ~  (tilde)  or  Ctrl+Shift+K
+     - tap/click the bottom-right corner of the GAME 3 times quickly
+   Close it again the same way (or the X in its header).
+   ========================================================= */
+const chatPanel = document.querySelector('.chat');
+const closeChatBtn = $('closeChatBtn');
+let cornerTaps = [];
+
+function setChat(open) {
+  chatPanel.classList.toggle('open', open);
+  if (open) {
+    if (!chatBooted) { chatBooted = true; bootChat(); }
+    setTimeout(() => nickEl && nickEl.focus(), 80);
+  } else if (es) {
+    es.close(); es = null;
+  }
+}
+
+function toggleSecretChat() {
+  setChat(!chatPanel.classList.contains('open'));
+}
+
+document.addEventListener('keydown', e => {
+  const typing = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
+  if ((e.key === '~' || e.key === '`') && !typing) { e.preventDefault(); toggleSecretChat(); }
+  if (e.ctrlKey && e.shiftKey && (e.key === 'K' || e.key === 'k')) { e.preventDefault(); toggleSecretChat(); }
+});
+
+/* corner taps: bottom-right 70x70 of the game area, 3 taps within 1.2s */
+const stageEl = document.querySelector('.stage');
+stageEl.addEventListener('pointerdown', e => {
+  const r = stageEl.getBoundingClientRect();
+  const inCorner = e.clientX > r.right - 70 && e.clientY > r.bottom - 70;
+  if (!inCorner) { cornerTaps = []; return; }
+  const now = Date.now();
+  cornerTaps = cornerTaps.filter(t => now - t < 1200);
+  cornerTaps.push(now);
+  if (cornerTaps.length >= 3) { cornerTaps = []; toggleSecretChat(); }
+}, true);
+
+closeChatBtn.addEventListener('click', () => setChat(false));
+
+
+let userId = localStorage.getItem('flappyChatUid') || '';
+let myRooms = [];
+let current = null;       // { code, name, createdAt, messages }
+let es = null;            // EventSource
+let chatBooted = false;
+
+nickEl.value = localStorage.getItem('flappyChatNick') || '';
+nickEl.addEventListener('input', () => {
+  localStorage.setItem('flappyChatNick', nickEl.value.trim());
+});
+function nick() {
+  return (nickEl.value || '').trim() || 'Guest';
+}
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 2200);
+}
+
+async function api(pathname, body) {
+  const r = await fetch(pathname, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify(body || {})
+  });
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || ('Error ' + r.status));
+  return data;
+}
+
+/* ---- boot (runs once the chat is unlocked) ---- */
+async function bootChat() {
+  try {
+    const me = await fetch('/api/me').then(r => r.json());
+    if (!userId) {
+      userId = me.id;
+      localStorage.setItem('flappyChatUid', userId);
+    }
+    statusEl.textContent = 'Ready';
+    await refreshMine();
+  } catch (e) {
+    statusEl.textContent = 'Server not reachable';
+    toast('Server se connect nahi hua');
+  }
+}
+
+/* chat stays hidden until the secret gesture */
+
+async function refreshMine() {
+  try {
+    const d = await api('/api/rooms/mine', { userId });
+    myRooms = d.myRooms || [];
+    renderMine();
+  } catch (e) { /* ignore */ }
+}
+
+function renderMine() {
+  myRoomsEl.innerHTML = '';
+  if (!myRooms.length) {
+    const d = document.createElement('div');
+    d.className = 'empty';
+    d.textContent = 'No rooms yet. Create one above, or join with a code.';
+    myRoomsEl.appendChild(d);
+    return;
+  }
+  for (const r of myRooms) {
+    const el = document.createElement('div');
+    el.className = 'roomitem';
+    const nm = document.createElement('div');
+    nm.className = 'nm';
+    nm.textContent = r.name;
+    if (r.isOwner) {
+      const p = document.createElement('span');
+      p.className = 'pill';
+      p.textContent = 'owner';
+      nm.appendChild(p);
+    }
+    const cd = document.createElement('div');
+    cd.className = 'cd';
+    cd.textContent = r.code;
+    const meta = document.createElement('div');
+    meta.className = 'meta';
+    meta.innerHTML = '<span>' + r.messages + ' msgs</span><span>' + (r.members || 0) + ' here</span>';
+    el.append(nm, cd, meta);
+    el.addEventListener('click', () => joinRoom(r.code, true));
+    myRoomsEl.appendChild(el);
+  }
+}
+
+/* ---- create ---- */
+$('createBtn').addEventListener('click', async () => {
+  const btn = $('createBtn');
+  btn.disabled = true;
+  try {
+    const d = await api('/api/rooms/create', { userId, name: newNameEl.value.trim() });
+    newNameEl.value = '';
+    myRooms = d.myRooms || [];
+    renderMine();
+    toast('Room ban gaya: ' + d.code);
+    openRoom(d.room);
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---- join ---- */
+async function joinRoom(code, quiet) {
+  code = String(code || '').trim();
+  if (!code) { toast('Code daalo pehle'); return; }
+  try {
+    const d = await api('/api/rooms/join', { userId, code });
+    myRooms = d.myRooms || [];
+    renderMine();
+    openRoom(d.room);
+    if (!quiet) joinCodeEl.value = '';
+  } catch (e) {
+    toast(e.message);
+  }
+}
+$('joinBtn').addEventListener('click', () => joinRoom(joinCodeEl.value));
+joinCodeEl.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); joinRoom(joinCodeEl.value); }
+});
+
+/* ---- room view ---- */
+function openRoom(room) {
+  current = room;
+  paneHome.classList.remove('show');
+  roomView.classList.add('show');
+  homeBtn.style.display = '';
+  roomNameEl.textContent = room.name;
+  roomCodeEl.textContent = room.code;
+  const mine = myRooms.find(r => r.code === room.code);
+  delBtn.style.display = (mine && mine.isOwner) ? '' : 'none';
+  renderMessages(room.messages || []);
+  live(room.code);
+  setTimeout(() => msgInput.focus(), 50);
+}
+
+function closeRoom() {
+  if (es) { es.close(); es = null; }
+  current = null;
+  roomView.classList.remove('show');
+  paneHome.classList.add('show');
+  homeBtn.style.display = 'none';
+  refreshMine();
+}
+homeBtn.addEventListener('click', closeRoom);
+
+function renderMessages(list) {
+  const atBottom = msgsEl.scrollHeight - msgsEl.scrollTop - msgsEl.clientHeight < 60;
+  msgsEl.innerHTML = '';
+  for (const m of list) {
+    const d = document.createElement('div');
+    if (m.system) {
+      d.className = 'msg sys';
+      d.textContent = m.text;
+    } else {
+      const mine = m.userId === userId;
+      d.className = 'msg' + (mine ? ' mine' : '');
+      const who = document.createElement('div');
+      who.className = 'who';
+      who.textContent = m.from || 'Guest';
+      const txt = document.createElement('div');
+      txt.textContent = m.text;
+      const when = document.createElement('div');
+      when.className = 'when';
+      when.textContent = new Date(m.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      d.append(who, txt, when);
+    }
+    msgsEl.appendChild(d);
+  }
+  if (atBottom || list.length) msgsEl.scrollTop = msgsEl.scrollHeight;
+}
+
+function live(code) {
+  if (es) es.close();
+  es = new EventSource('/api/rooms/stream?code=' + encodeURIComponent(code) + '&userId=' + encodeURIComponent(userId));
+  es.onmessage = ev => {
+    let d;
+    try { d = JSON.parse(ev.data); } catch { return; }
+    if (d.gone) {
+      toast('Room delete ho gaya');
+      closeRoom();
+      return;
+    }
+    if (d.room && current && d.room.code === current.code) {
+      const fresh = d.room.messages || [];
+      const grew = fresh.length !== (current.messages || []).length;
+      current = d.room;
+      roomNameEl.textContent = current.name;
+      if (grew) renderMessages(fresh);
+    }
+  };
+  es.onerror = () => { /* browser retries on its own */ };
+}
+
+/* ---- send ---- */
+async function send() {
+  const text = msgInput.value.trim();
+  if (!text || !current) return;
+  msgInput.value = '';
+  try {
+    await api('/api/rooms/send', { userId, nick: nick(), code: current.code, text });
+  } catch (e) {
+    toast(e.message);
+    msgInput.value = text;
+  }
+}
+$('sendBtn').addEventListener('click', send);
+msgInput.addEventListener('keydown', e => {
+  if (e.key === 'Enter') { e.preventDefault(); send(); }
+});
+
+/* ---- copy code ---- */
+$('copyBtn').addEventListener('click', async () => {
+  if (!current) return;
+  try {
+    await navigator.clipboard.writeText(current.code);
+    toast('Code copied: ' + current.code);
+  } catch {
+    toast('Copy nahi hua — code: ' + current.code);
+  }
+});
+
+/* ---- delete room (owner only, with confirm) ---- */
+delBtn.addEventListener('click', async () => {
+  if (!current) return;
+  const ok = confirm('Delete room "' + current.name + '" for everyone? This cannot be undone.');
+  if (!ok) return;
+  try {
+    await api('/api/rooms/delete', { userId, code: current.code });
+    toast('Room deleted');
+    closeRoom();
+  } catch (e) {
+    toast(e.message);
+  }
+});
+</script>
+</body>
+</html>

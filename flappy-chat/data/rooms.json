@@ -1,0 +1,43 @@
+[
+  {
+    "code": "L5N9=GTJ",
+    "name": "chat",
+    "owner": "ezsep15n719mxm25kib",
+    "createdAt": 1797179340726,
+    "seen": [
+      "ezsep15n719mxm25kib"
+    ],
+    "messages": [
+      {
+        "id": "9zkob3ijde6mxm26e9i",
+        "system": true,
+        "text": "Room \"chat\" created. Share code L5N9=GTJ to invite people.",
+        "at": 1797179340726
+      }
+    ]
+  },
+  {
+    "code": "FPH2=X3Y",
+    "name": "rsse",
+    "owner": "ezsep15n719mxm25kib",
+    "createdAt": 1797180401100,
+    "seen": [
+      "ezsep15n719mxm25kib"
+    ],
+    "messages": [
+      {
+        "id": "kn6t4h8r3imxm2t4gc",
+        "system": true,
+        "text": "Room \"rsse\" created. Share code FPH2=X3Y to invite people.",
+        "at": 1797180401100
+      },
+      {
+        "id": "la3ws50pkklmxm2ta6l",
+        "from": "amit",
+        "userId": "ezsep15n719mxm25kib",
+        "text": "hiii",
+        "at": 1797180408525
+      }
+    ]
+  }
+]
